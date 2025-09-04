@@ -12,7 +12,7 @@ import {
   FiFile, 
   FiChevronRight, 
   FiChevronDown,
-  FiGithub,
+  // FiGithub,
   BsFolderFill, 
   BsFolder2Open,
   SiJavascript, 
@@ -20,7 +20,9 @@ import {
   SiCss3, 
   SiJson 
 } from '@/lib/icons';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import Image from 'next/image';
+import { useCallback, Suspense } from 'react';
 import CodeApplicationProgress, { type CodeApplicationState } from '@/components/CodeApplicationProgress';
 import { ThemeToggle } from '@/app/components/theme-toggle';
 import { ThemeLogo } from '@/app/components/theme-logo';
@@ -49,11 +51,11 @@ interface ChatMessage {
   };
 }
 
-export default function AISandboxPage() {
+function AISandboxPageContent() {
   const [sandboxData, setSandboxData] = useState<SandboxData | null>(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState({ text: 'Not connected', active: false });
-  const [responseArea, setResponseArea] = useState<string[]>([]);
+  const [, setResponseArea] = useState<string[]>([]);
   const [structureContent, setStructureContent] = useState('No sandbox created yet');
   const [promptInput, setPromptInput] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
@@ -71,9 +73,9 @@ export default function AISandboxPage() {
     const modelParam = searchParams.get('model');
     return appConfig.ai.availableModels.includes(modelParam || '') ? modelParam! : appConfig.ai.defaultModel;
   });
-  const [urlOverlayVisible, setUrlOverlayVisible] = useState(false);
-  const [urlInput, setUrlInput] = useState('');
-  const [urlStatus, setUrlStatus] = useState<string[]>([]);
+  const [, setUrlOverlayVisible] = useState(false);
+  const [, setUrlInput] = useState('');
+  const [, setUrlStatus] = useState<string[]>([]);
   const [showHomeScreen, setShowHomeScreen] = useState(true);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set(['app', 'src', 'src/components']));
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -83,15 +85,15 @@ export default function AISandboxPage() {
   const [activeTab, setActiveTab] = useState<'generation' | 'preview'>('preview');
   const [showStyleSelector, setShowStyleSelector] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState<string | null>(null);
-  const [showLoadingBackground, setShowLoadingBackground] = useState(false);
+  const [, setShowLoadingBackground] = useState(false);
   const [urlScreenshot, setUrlScreenshot] = useState<string | null>(null);
   const [isCapturingScreenshot, setIsCapturingScreenshot] = useState(false);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const [isPreparingDesign, setIsPreparingDesign] = useState(false);
   const [targetUrl, setTargetUrl] = useState<string>('');
   const [loadingStage, setLoadingStage] = useState<'gathering' | 'planning' | 'generating' | null>(null);
-  const [sandboxFiles, setSandboxFiles] = useState<Record<string, string>>({});
-  const [fileStructure, setFileStructure] = useState<string>('');
+  const [, setSandboxFiles] = useState<Record<string, string>>({});
+  const [, setFileStructure] = useState<string>('');
   
   const [conversationContext, setConversationContext] = useState<{
     scrapedWebsites: Array<{ url: string; content: any; timestamp: Date }>;
@@ -194,7 +196,7 @@ export default function AISandboxPage() {
     return () => {
       isMounted = false;
     };
-  }, []); // Run only on mount
+  }, [searchParams]); // Run only on mount
   
   useEffect(() => {
     // Handle Escape key for home screen
@@ -275,83 +277,83 @@ export default function AISandboxPage() {
     addChatMessage('Sandbox is ready. Vite configuration is handled by the template.', 'system');
   };
   
-  const handleSurfaceError = (errors: any[]) => {
-    // Function kept for compatibility but Vite errors are now handled by template
-    
-    // Focus the input
-    const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
-    if (textarea) {
-      textarea.focus();
-    }
-  };
+  // const handleSurfaceError = () => {
+  //   // Function kept for compatibility but Vite errors are now handled by template
+  //   
+  //   // Focus the input
+  //   const textarea = document.querySelector('textarea') as HTMLTextAreaElement;
+  //   if (textarea) {
+  //     textarea.focus();
+  //   }
+  // };
   
-  const installPackages = async (packages: string[]) => {
-    if (!sandboxData) {
-      addChatMessage('No active sandbox. Create a sandbox first!', 'system');
-      return;
-    }
-    
-    try {
-      const response = await fetch('/api/install-packages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packages })
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Failed to install packages: ${response.statusText}`);
-      }
-      
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      
-      while (reader) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-        
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              
-              switch (data.type) {
-                case 'command':
-                  // Don't show npm install commands - they're handled by info messages
-                  if (!data.command.includes('npm install')) {
-                    addChatMessage(data.command, 'command', { commandType: 'input' });
-                  }
-                  break;
-                case 'output':
-                  addChatMessage(data.message, 'command', { commandType: 'output' });
-                  break;
-                case 'error':
-                  if (data.message && data.message !== 'undefined') {
-                    addChatMessage(data.message, 'command', { commandType: 'error' });
-                  }
-                  break;
-                case 'warning':
-                  addChatMessage(data.message, 'command', { commandType: 'output' });
-                  break;
-                case 'success':
-                  addChatMessage(`${data.message}`, 'system');
-                  break;
-                case 'status':
-                  addChatMessage(data.message, 'system');
-                  break;
-              }
-            } catch (e) {
-              console.error('Failed to parse SSE data:', e);
-            }
-          }
-        }
-      }
-    } catch (error: any) {
-      addChatMessage(`Failed to install packages: ${error.message}`, 'system');
-    }
-  };
+  // const _installPackages = async (packages: string[]) => {
+  //   if (!sandboxData) {
+  //     addChatMessage('No active sandbox. Create a sandbox first!', 'system');
+  //     return;
+  //   }
+  //   
+  //   try {
+  //     const response = await fetch('/api/install-packages', {
+  //       method: 'POST',
+  //       headers: { 'Content-Type': 'application/json' },
+  //       body: JSON.stringify({ packages })
+  //     });
+  //     
+  //     if (!response.ok) {
+  //       throw new Error(`Failed to install packages: ${response.statusText}`);
+  //     }
+  //     
+  //     const reader = response.body?.getReader();
+  //     const decoder = new TextDecoder();
+  //     
+  //     while (reader) {
+  //       const { done, value } = await reader.read();
+  //       if (done) break;
+  //       
+  //       const chunk = decoder.decode(value);
+  //       const lines = chunk.split('\n');
+  //       
+  //       for (const line of lines) {
+  //         if (line.startsWith('data: ')) {
+  //           try {
+  //             const data = JSON.parse(line.slice(6));
+  //             
+  //             switch (data.type) {
+  //               case 'command':
+  //                 // Don't show npm install commands - they're handled by info messages
+  //                 if (!data.command.includes('npm install')) {
+  //                   addChatMessage(data.command, 'command', { commandType: 'input' });
+  //                 }
+  //                 break;
+  //               case 'output':
+  //                 addChatMessage(data.message, 'command', { commandType: 'output' });
+  //                 break;
+  //               case 'error':
+  //                 if (data.message && data.message !== 'undefined') {
+  //                   addChatMessage(data.message, 'command', { commandType: 'error' });
+  //                 }
+  //                 break;
+  //               case 'warning':
+  //                 addChatMessage(data.message, 'command', { commandType: 'output' });
+  //                 break;
+  //               case 'success':
+  //                 addChatMessage(`${data.message}`, 'system');
+  //                 break;
+  //               case 'status':
+  //                 addChatMessage(data.message, 'system');
+  //                 break;
+  //             }
+  //           } catch (e) {
+  //             console.error('Failed to parse SSE data:', e);
+  //           }
+  //         }
+  //       }
+  //     }
+  //   } catch (error: any) {
+  //     addChatMessage(`Failed to install packages: ${error.message}`, 'system');
+  //   }
+  // };
 
   const checkSandboxStatus = async () => {
     try {
@@ -376,7 +378,7 @@ export default function AISandboxPage() {
     }
   };
 
-  const createSandbox = async (fromHomeScreen = false) => {
+  const createSandbox = useCallback(async (fromHomeScreen = false) => {
     console.log('[createSandbox] Starting sandbox creation...');
     setLoading(true);
     setShowLoadingBackground(true);
@@ -462,7 +464,7 @@ Tip: I automatically detect and install npm packages from your code imports (lik
     } finally {
       setLoading(false);
     }
-  };
+  }, [aiModel, router, searchParams]);
 
   const displayStructure = (structure: any) => {
     if (typeof structure === 'object') {
@@ -618,7 +620,7 @@ Tip: I automatically detect and install npm packages from your code imports (lik
                   }
                   break;
               }
-            } catch (e) {
+            } catch {
               // Ignore parse errors
             }
           }
@@ -839,7 +841,7 @@ Tip: I automatically detect and install npm packages from your code imports (lik
                     console.log('[applyGeneratedCode] Iframe loaded successfully');
                     return;
                   }
-                } catch (e) {
+                } catch {
                   console.log('[applyGeneratedCode] Cannot access iframe content (CORS), assuming loaded');
                   return;
                 }
@@ -898,7 +900,7 @@ Tip: I automatically detect and install npm packages from your code imports (lik
     }
   };
 
-  const fetchSandboxFiles = async () => {
+  const fetchSandboxFiles = useCallback(async () => {
     if (!sandboxData) return;
     
     try {
@@ -920,58 +922,58 @@ Tip: I automatically detect and install npm packages from your code imports (lik
     } catch (error) {
       console.error('[fetchSandboxFiles] Error fetching files:', error);
     }
-  };
+  }, [sandboxData]);
   
-  const restartViteServer = async () => {
-    try {
-      addChatMessage('Restarting Vite dev server...', 'system');
-      
-      const response = await fetch('/api/restart-vite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          addChatMessage('✓ Vite dev server restarted successfully!', 'system');
-          
-          // Refresh the iframe after a short delay
-          setTimeout(() => {
-            if (iframeRef.current && sandboxData?.url) {
-              iframeRef.current.src = `${sandboxData.url}?t=${Date.now()}`;
-            }
-          }, 2000);
-        } else {
-          addChatMessage(`Failed to restart Vite: ${data.error}`, 'error');
-        }
-      } else {
-        addChatMessage('Failed to restart Vite server', 'error');
-      }
-    } catch (error) {
-      console.error('[restartViteServer] Error:', error);
-      addChatMessage(`Error restarting Vite: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
-    }
-  };
+  // const _restartViteServer = async () => {
+  //   try {
+  //     addChatMessage('Restarting Vite dev server...', 'system');
+  //     
+  //     const response = await fetch('/api/restart-vite', {
+  //       method: 'POST',
+  //       headers: { 'Content-Type': 'application/json' }
+  //     });
+  //     
+  //     if (response.ok) {
+  //       const data = await response.json();
+  //       if (data.success) {
+  //         addChatMessage('✓ Vite dev server restarted successfully!', 'system');
+  //         
+  //         // Refresh the iframe after a short delay
+  //         setTimeout(() => {
+  //           if (iframeRef.current && sandboxData?.url) {
+  //             iframeRef.current.src = `${sandboxData.url}?t=${Date.now()}`;
+  //           }
+  //         }, 2000);
+  //       } else {
+  //         addChatMessage(`Failed to restart Vite: ${data.error}`, 'error');
+  //       }
+  //     } else {
+  //       addChatMessage('Failed to restart Vite server', 'error');
+  //     }
+  //   } catch (error) {
+  //     console.error('[restartViteServer] Error:', error);
+  //     addChatMessage(`Error restarting Vite: ${error instanceof Error ? error.message : 'Unknown error'}`, 'error');
+  //   }
+  // };
 
-  const applyCode = async () => {
-    const code = promptInput.trim();
-    if (!code) {
-      log('Please enter some code first', 'error');
-      addChatMessage('No code to apply. Please generate code first.', 'system');
-      return;
-    }
-    
-    // Prevent double clicks
-    if (loading) {
-      console.log('[applyCode] Already loading, skipping...');
-      return;
-    }
-    
-    // Determine if this is an edit based on whether we have applied code before
-    const isEdit = conversationContext.appliedCode.length > 0;
-    await applyGeneratedCode(code, isEdit);
-  };
+  // const _applyCode = async () => {
+  //   const code = promptInput.trim();
+  //   if (!code) {
+  //     log('Please enter some code first', 'error');
+  //     addChatMessage('No code to apply. Please generate code first.', 'system');
+  //     return;
+  //   }
+  //   
+  //   // Prevent double clicks
+  //   if (loading) {
+  //     console.log('[applyCode] Already loading, skipping...');
+  //     return;
+  //   }
+  //   
+  //   // Determine if this is an edit based on whether we have applied code before
+  //   const isEdit = conversationContext.appliedCode.length > 0;
+  //   await applyGeneratedCode(code, isEdit);
+  // };
 
   const renderMainContent = () => {
     if (activeTab === 'generation' && (generationProgress.isGenerating || generationProgress.files.length > 0)) {
@@ -1016,11 +1018,11 @@ Tip: I automatically detect and install npm packages from your code imports (lik
                       const fileTree: { [key: string]: Array<{ name: string; edited?: boolean }> } = {};
                       
                       // Create a map of edited files
-                      const editedFiles = new Set(
-                        generationProgress.files
-                          .filter(f => (f as any).edited)
-                          .map(f => f.path)
-                      );
+                      // const editedFiles = new Set(
+                      //   generationProgress.files
+                      //     .filter(f => (f as any).edited)
+                      //     .map(f => f.path)
+                      // );
                       
                       // Process all files from generation progress
                       generationProgress.files.forEach(file => {
@@ -1363,10 +1365,13 @@ Tip: I automatically detect and install npm packages from your code imports (lik
       if (urlScreenshot && (loading || generationProgress.isGenerating || !sandboxData?.url || isPreparingDesign)) {
         return (
           <div className="relative w-full h-full bg-gray-100">
-            <img 
+            <Image 
               src={urlScreenshot} 
               alt="Website preview" 
+              width={800}
+              height={600}
               className="w-full h-full object-contain"
+              unoptimized
             />
             {(generationProgress.isGenerating || isPreparingDesign) && (
               <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
@@ -1987,338 +1992,18 @@ Tip: I automatically detect and install npm packages from your code imports (lik
     }
   };
 
-  const clearChatHistory = () => {
-    setChatMessages([{
-      content: 'Chat history cleared. How can I help you?',
-      type: 'system',
-      timestamp: new Date()
-    }]);
-  };
+  // const _clearChatHistory = () => {
+  //   setChatMessages([{
+  //     content: 'Chat history cleared. How can I help you?',
+  //     type: 'system',
+  //     timestamp: new Date()
+  //   }]);
+  // };
 
 
-  const cloneWebsite = async () => {
-    let url = urlInput.trim();
-    if (!url) {
-      setUrlStatus(prev => [...prev, 'Please enter a URL']);
-      return;
-    }
-    
-    if (!url.match(/^https?:\/\//i)) {
-      url = 'https://' + url;
-    }
-    
-    setUrlStatus([`Using: ${url}`, 'Starting to scrape...']);
-    
-    setUrlOverlayVisible(false);
-    
-    // Remove protocol for cleaner display
-    const cleanUrl = url.replace(/^https?:\/\//i, '');
-    addChatMessage(`Starting to clone ${cleanUrl}...`, 'system');
-    
-    // Capture screenshot immediately and switch to preview tab
-    captureUrlScreenshot(url);
-    
-    try {
-      addChatMessage('Scraping website content...', 'system');
-      const scrapeResponse = await fetch('/api/scrape-url-enhanced', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url })
-      });
-      
-      if (!scrapeResponse.ok) {
-        throw new Error(`Scraping failed: ${scrapeResponse.status}`);
-      }
-      
-      const scrapeData = await scrapeResponse.json();
-      
-      if (!scrapeData.success) {
-        throw new Error(scrapeData.error || 'Failed to scrape website');
-      }
-      
-      addChatMessage(`Scraped ${scrapeData.content.length} characters from ${url}`, 'system');
-      
-      // Clear preparing design state and switch to generation tab
-      setIsPreparingDesign(false);
-      setActiveTab('generation');
-      
-      setConversationContext(prev => ({
-        ...prev,
-        scrapedWebsites: [...prev.scrapedWebsites, {
-          url,
-          content: scrapeData,
-          timestamp: new Date()
-        }],
-        currentProject: `Clone of ${url}`
-      }));
-      
-      // Start sandbox creation in parallel with code generation
-      let sandboxPromise: Promise<void> | null = null;
-      if (!sandboxData) {
-        addChatMessage('Creating sandbox while generating your React app...', 'system');
-        sandboxPromise = createSandbox(true);
-      }
-      
-      addChatMessage('Analyzing and generating React recreation...', 'system');
-      
-      const recreatePrompt = `I scraped this website and want you to recreate it as a modern React application.
-
-URL: ${url}
-
-SCRAPED CONTENT:
-${scrapeData.content}
-
-${homeContextInput ? `ADDITIONAL CONTEXT/REQUIREMENTS FROM USER:
-${homeContextInput}
-
-Please incorporate these requirements into the design and implementation.` : ''}
-
-REQUIREMENTS:
-1. Create a COMPLETE React application with App.jsx as the main component
-2. App.jsx MUST import and render all other components
-3. Recreate the main sections and layout from the scraped content
-4. ${homeContextInput ? `Apply the user's context/theme: "${homeContextInput}"` : `Use a modern dark theme with excellent contrast:
-   - Background: #0a0a0a
-   - Text: #ffffff
-   - Links: #60a5fa
-   - Accent: #3b82f6`}
-5. Make it fully responsive
-6. Include hover effects and smooth transitions
-7. Create separate components for major sections (Header, Hero, Features, etc.)
-8. Use semantic HTML5 elements
-
-IMPORTANT CONSTRAINTS:
-- DO NOT use React Router or any routing libraries
-- Use regular <a> tags with href="#section" for navigation, NOT Link or NavLink components
-- This is a single-page application, no routing needed
-- ALWAYS create src/App.jsx that imports ALL components
-- Each component should be in src/components/
-- Use Tailwind CSS for ALL styling (no custom CSS files)
-- Make sure the app actually renders visible content
-- Create ALL components that you reference in imports
-
-IMAGE HANDLING RULES:
-- When the scraped content includes images, USE THE ORIGINAL IMAGE URLS whenever appropriate
-- Keep existing images from the scraped site (logos, product images, hero images, icons, etc.)
-- Use the actual image URLs provided in the scraped content, not placeholders
-- Only use placeholder images or generic services when no real images are available
-- For company logos and brand images, ALWAYS use the original URLs to maintain brand identity
-- If scraped data contains image URLs, include them in your img tags
-- Example: If you see "https://example.com/logo.png" in the scraped content, use that exact URL
-
-Focus on the key sections and content, making it clean and modern while preserving visual assets.`;
-      
-      setGenerationProgress(prev => ({
-        isGenerating: true,
-        status: 'Initializing AI...',
-        components: [],
-        currentComponent: 0,
-        streamedCode: '',
-        isStreaming: true,
-        isThinking: false,
-        thinkingText: undefined,
-        thinkingDuration: undefined,
-        // Keep previous files until new ones are generated
-        files: prev.files || [],
-        currentFile: undefined,
-        lastProcessedPosition: 0
-      }));
-      
-      // Switch to generation tab when starting
-      setActiveTab('generation');
-      
-      const aiResponse = await fetch('/api/generate-ai-code-stream', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: recreatePrompt,
-          model: aiModel,
-          context: {
-            sandboxId: sandboxData?.id,
-            structure: structureContent,
-            conversationContext: conversationContext
-          }
-        })
-      });
-      
-      if (!aiResponse.ok) {
-        throw new Error(`AI generation failed: ${aiResponse.status}`);
-      }
-      
-      const reader = aiResponse.body?.getReader();
-      const decoder = new TextDecoder();
-      let generatedCode = '';
-      let explanation = '';
-      
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          
-          const chunk = decoder.decode(value);
-          const lines = chunk.split('\n');
-          
-          for (const line of lines) {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6));
-                
-                if (data.type === 'status') {
-                  setGenerationProgress(prev => ({ ...prev, status: data.message }));
-                } else if (data.type === 'thinking') {
-                  setGenerationProgress(prev => ({ 
-                    ...prev, 
-                    isThinking: true,
-                    thinkingText: (prev.thinkingText || '') + data.text
-                  }));
-                } else if (data.type === 'thinking_complete') {
-                  setGenerationProgress(prev => ({ 
-                    ...prev, 
-                    isThinking: false,
-                    thinkingDuration: data.duration
-                  }));
-                } else if (data.type === 'conversation') {
-                  // Add conversational text to chat only if it's not code
-                  let text = data.text || '';
-                  
-                  // Remove package tags from the text
-                  text = text.replace(/<package>[^<]*<\/package>/g, '');
-                  text = text.replace(/<packages>[^<]*<\/packages>/g, '');
-                  
-                  // Filter out any XML tags and file content that slipped through
-                  if (!text.includes('<file') && !text.includes('import React') && 
-                      !text.includes('export default') && !text.includes('className=') &&
-                      text.trim().length > 0) {
-                    addChatMessage(text.trim(), 'ai');
-                  }
-                } else if (data.type === 'stream' && data.raw) {
-                  setGenerationProgress(prev => ({ 
-                    ...prev, 
-                    streamedCode: prev.streamedCode + data.text,
-                    lastProcessedPosition: prev.lastProcessedPosition || 0
-                  }));
-                } else if (data.type === 'component') {
-                  setGenerationProgress(prev => ({
-                    ...prev,
-                    status: `Generated ${data.name}`,
-                    components: [...prev.components, { 
-                      name: data.name,
-                      path: data.path,
-                      completed: true
-                    }],
-                    currentComponent: prev.currentComponent + 1
-                  }));
-                } else if (data.type === 'complete') {
-                  generatedCode = data.generatedCode;
-                  explanation = data.explanation;
-                  
-                  // Save the last generated code
-                  setConversationContext(prev => ({
-                    ...prev,
-                    lastGeneratedCode: generatedCode
-                  }));
-                }
-              } catch (e) {
-                console.error('Error parsing streaming data:', e);
-              }
-            }
-          }
-        }
-      }
-      
-      setGenerationProgress(prev => ({
-        ...prev,
-        isGenerating: false,
-        isStreaming: false,
-        status: 'Generation complete!',
-        isEdit: prev.isEdit
-      }));
-      
-      if (generatedCode) {
-        addChatMessage('AI recreation generated!', 'system');
-        
-        // Add the explanation to chat if available
-        if (explanation && explanation.trim()) {
-          addChatMessage(explanation, 'ai');
-        }
-        
-        setPromptInput(generatedCode);
-        // Don't show the Generated Code panel by default
-        // setLeftPanelVisible(true);
-        
-        // Wait for sandbox creation if it's still in progress
-        if (sandboxPromise) {
-          addChatMessage('Waiting for sandbox to be ready...', 'system');
-          try {
-            await sandboxPromise;
-            // Remove the waiting message
-            setChatMessages(prev => prev.filter(msg => msg.content !== 'Waiting for sandbox to be ready...'));
-          } catch (error: any) {
-            addChatMessage('Sandbox creation failed. Cannot apply code.', 'system');
-            throw error;
-          }
-        }
-        
-        // First application for cloned site should not be in edit mode
-        await applyGeneratedCode(generatedCode, false);
-        
-        addChatMessage(
-          `Successfully recreated ${url} as a modern React app${homeContextInput ? ` with your requested context: "${homeContextInput}"` : ''}! The scraped content is now in my context, so you can ask me to modify specific sections or add features based on the original site.`, 
-          'ai',
-          {
-            scrapedUrl: url,
-            scrapedContent: scrapeData,
-            generatedCode: generatedCode
-          }
-        );
-        
-        setUrlInput('');
-        setUrlStatus([]);
-        setHomeContextInput('');
-        
-        // Clear generation progress and all screenshot/design states
-        setGenerationProgress(prev => ({
-          ...prev,
-          isGenerating: false,
-          isStreaming: false,
-          status: 'Generation complete!'
-        }));
-        
-        // Clear screenshot and preparing design states to prevent them from showing on next run
-        setUrlScreenshot(null);
-        setIsPreparingDesign(false);
-        setTargetUrl('');
-        setScreenshotError(null);
-        setLoadingStage(null); // Clear loading stage
-        
-        setTimeout(() => {
-          // Switch back to preview tab but keep files
-          setActiveTab('preview');
-        }, 1000); // Show completion briefly then switch
-      } else {
-        throw new Error('Failed to generate recreation');
-      }
-      
-    } catch (error: any) {
-      addChatMessage(`Failed to clone website: ${error.message}`, 'system');
-      setUrlStatus([]);
-      setIsPreparingDesign(false);
-      // Clear all states on error
-      setUrlScreenshot(null);
-      setTargetUrl('');
-      setScreenshotError(null);
-      setLoadingStage(null);
-      setGenerationProgress(prev => ({
-        ...prev,
-        isGenerating: false,
-        isStreaming: false,
-        status: '',
-        // Keep files to display in sidebar
-        files: prev.files
-      }));
-      setActiveTab('preview');
-    }
-  };
+  // const _cloneWebsite = async () => {
+  //   // Function commented out - not currently used
+  // };
 
   const captureUrlScreenshot = async (url: string) => {
     setIsCapturingScreenshot(true);
@@ -3080,13 +2765,16 @@ Focus on the key sections and content, making it clean and modern.`;
                   
                   return (
                     <div key={idx} className="flex items-center gap-2 text-sm">
-                      <img 
+                      <Image 
                         src={favicon} 
                         alt={siteName}
+                        width={16}
+                        height={16}
                         className="w-4 h-4 rounded"
                         onError={(e) => {
                           e.currentTarget.src = `https://www.google.com/s2/favicons?domain=${new URL(sourceURL).hostname}&sz=32`;
                         }}
+                        unoptimized
                       />
                       <a 
                         href={sourceURL} 
@@ -3112,7 +2800,7 @@ Focus on the key sections and content, making it clean and modern.`;
                                          msg.content.includes('Code generated!');
               
               // Get the files from metadata if this is a completion message
-              const completedFiles = msg.metadata?.appliedFiles || [];
+              // const completedFiles = msg.metadata?.appliedFiles || [];
               
               return (
                 <div key={idx} className="block">
@@ -3420,5 +3108,13 @@ Focus on the key sections and content, making it clean and modern.`;
 
 
     </div>
+  );
+}
+
+export default function AISandboxPage() {
+  return (
+    <Suspense fallback={<div>Loading...</div>}>
+      <AISandboxPageContent />
+    </Suspense>
   );
 }

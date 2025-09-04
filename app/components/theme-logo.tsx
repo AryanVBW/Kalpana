@@ -2,6 +2,7 @@
 
 import { useTheme } from "next-themes"
 import { useEffect, useState } from "react"
+import Image from "next/image"
 
 export function ThemeLogo() {
   const { theme } = useTheme()
@@ -14,10 +15,13 @@ export function ThemeLogo() {
   if (!mounted) {
     // Return dark theme logo by default to avoid hydration mismatch
     return (
-    <img
+    <Image
       src="/logo-dark.webp"
       alt="Kalpana"
+      width={80}
+      height={20}
       className="h-20 w-auto transform hover:scale-105 transition-all duration-300 drop-shadow-2xl filter brightness-110 contrast-110 saturate-110"
+      priority
     />
   )
   }
@@ -27,10 +31,13 @@ export function ThemeLogo() {
     : "/logo.webp"
 
   return (
-    <img
+    <Image
       src={logoSrc}
       alt="Kalpana"
+      width={80}
+      height={20}
       className="h-20 w-auto transform hover:scale-105 transition-all duration-300 drop-shadow-2xl filter brightness-110 contrast-110 saturate-110"
+      priority
     />
   )
 }
