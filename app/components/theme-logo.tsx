@@ -12,10 +12,10 @@ export function ThemeLogo() {
   }, [])
 
   if (!mounted) {
-    // Return light theme logo by default to avoid hydration mismatch
+    // Return dark theme logo by default to avoid hydration mismatch
     return (
     <img
-      src="/logo.webp"
+      src="/logo-dark.webp"
       alt="Kalpana"
       className="h-20 w-auto transform hover:scale-105 transition-all duration-300 drop-shadow-2xl filter brightness-110 contrast-110 saturate-110"
     />
@@ -24,13 +24,13 @@ export function ThemeLogo() {
 
   const logoSrc = theme === "dark" 
     ? "/logo-dark.webp" 
-    : "/logo-dark.webp"
+    : "/logo.webp"
 
   return (
     <img
       src={logoSrc}
       alt="Kalpana"
-      className="h-45 w-auto transform hover:scale-105 transition-all duration-300 drop-shadow-2xl filter brightness-110 contrast-110 saturate-110"
+      className="h-20 w-auto transform hover:scale-105 transition-all duration-300 drop-shadow-2xl filter brightness-110 contrast-110 saturate-110"
     />
   )
 }

@@ -24,6 +24,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import CodeApplicationProgress, { type CodeApplicationState } from '@/components/CodeApplicationProgress';
 import { ThemeToggle } from '@/app/components/theme-toggle';
 import { ThemeLogo } from '@/app/components/theme-logo';
+import { HomePageLogo } from '@/app/components/home-page-logo';
 import DarkVeil from '@/components/DarkVeil';
 import ShinyText from '@/components/ShinyText';
 import SplashCursor from '@/components/SplashCursor';
@@ -2805,7 +2806,7 @@ Focus on the key sections and content, making it clean and modern.`;
               <div className="text-center">
                 {/* Enhanced Logo as Main Title */}
                 <div className="mb-4 flex justify-center animate-[fadeIn_0.8s_ease-out]">
-                  <ThemeLogo />
+                  <HomePageLogo />
                 </div>
                 <motion.p 
                   className="text-base lg:text-lg max-w-lg mx-auto mt-1 text-gray-200 text-center text-balance drop-shadow-md"
