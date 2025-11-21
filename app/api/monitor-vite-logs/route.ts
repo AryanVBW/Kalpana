@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { SandboxManager } from '@/lib/sandbox-manager';
 
 declare global {
   var activeSandbox: any;
@@ -6,7 +7,8 @@ declare global {
 
 export async function GET() {
   try {
-    if (!global.activeSandbox) {
+    const sandboxStatus = SandboxManager.getSandboxStatus();
+    if (!sandboxStatus.active) {
       return NextResponse.json({ 
         success: false, 
         error: 'No active sandbox' 

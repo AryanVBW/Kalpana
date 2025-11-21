@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SandboxState } from '@/types/sandbox';
 import type { ConversationState } from '@/types/conversation';
+import { SandboxManager, createSandboxErrorResponse } from '@/lib/sandbox-manager';
 
 declare global {
   var conversationState: ConversationState | null;
@@ -150,8 +151,9 @@ export async function POST(request: NextRequest) {
       global.existingFiles = new Set<string>();
     }
     
-    // If no active sandbox, just return parsed results
-    if (!global.activeSandbox) {
+    // Ensure we have an active sandbox
+    const sandboxStatus = SandboxManager.getSandboxStatus();
+    if (!sandboxStatus.active) {
       return NextResponse.json({
         success: true,
         results: {

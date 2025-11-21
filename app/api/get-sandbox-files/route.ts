@@ -1,25 +1,35 @@
 import { NextResponse } from 'next/server';
 import { parseJavaScriptFile, buildComponentTree } from '@/lib/file-parser';
 import { FileManifest, FileInfo, RouteInfo } from '@/types/file-manifest';
+import { SandboxManager, createSandboxErrorResponse } from '@/lib/sandbox-manager';
 // import type { SandboxState } from '@/types/sandbox';
 
 declare global {
   var activeSandbox: any;
+  var sandboxData: any;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    if (!global.activeSandbox) {
-      return NextResponse.json({
-        success: false,
-        error: 'No active sandbox'
-      }, { status: 404 });
+    const url = new URL(request.url);
+    const sandboxId = url.searchParams.get('sandboxId');
+    
+    // Use SandboxManager to ensure we have a valid connection
+    const connectionResult = await SandboxManager.ensureSandboxConnection(sandboxId || undefined);
+    
+    if (!connectionResult.success) {
+      return NextResponse.json(
+        createSandboxErrorResponse(connectionResult),
+        { status: 404 }
+      );
     }
+    
+    const sandbox = connectionResult.sandbox;
 
     console.log('[get-sandbox-files] Fetching and analyzing file structure...');
     
-    // Get all React/JS/CSS files
-    const result = await global.activeSandbox.runCode(`
+    // Get all React/JS/CSS files with timeout handling
+    const pythonCode = `
 import os
 import json
 
@@ -66,7 +76,32 @@ result = {
 }
 
 print(json.dumps(result))
-    `);
+    `;
+    
+    let result;
+    try {
+      result = await SandboxManager.executeWithTimeout(
+        sandbox, 
+        pythonCode, 
+        'fileOperations',
+        sandboxId || undefined
+      );
+    } catch (timeoutError) {
+      console.error('[get-sandbox-files] Sandbox operation failed:', timeoutError);
+      
+      const errorMessage = timeoutError instanceof Error ? timeoutError.message : String(timeoutError);
+      
+      // Return appropriate error response
+      if (errorMessage.includes('timed out')) {
+        return NextResponse.json({
+          success: false,
+          error: 'Sandbox operation timed out. The sandbox may have expired.',
+          code: 'SANDBOX_TIMEOUT'
+        }, { status: 408 });
+      }
+      
+      throw timeoutError;
+    }
 
     const output = result.logs.stdout.join('');
     const parsedResult = JSON.parse(output);

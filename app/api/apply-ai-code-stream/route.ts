@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Sandbox } from '@e2b/code-interpreter';
 import type { SandboxState } from '@/types/sandbox';
 import type { ConversationState } from '@/types/conversation';
+import { SandboxManager, createSandboxErrorResponse } from '@/lib/sandbox-manager';
 
 declare global {
   var conversationState: ConversationState | null;
@@ -294,74 +295,30 @@ export async function POST(request: NextRequest) {
       global.existingFiles = new Set<string>();
     }
     
-    // First, always check the global state for active sandbox
-    let sandbox = global.activeSandbox;
+    // Ensure sandbox connection using SandboxManager
+    const connectionResult = await SandboxManager.ensureSandboxConnection(sandboxId);
     
-    // If we don't have a sandbox in this instance but we have a sandboxId,
-    // reconnect to the existing sandbox
-    if (!sandbox && sandboxId) {
-      console.log(`[apply-ai-code-stream] Sandbox ${sandboxId} not in this instance, attempting reconnect...`);
+    if (!connectionResult.success) {
+      console.error(`[apply-ai-code-stream] Failed to establish sandbox connection:`, connectionResult.error);
       
-      try {
-        // Reconnect to the existing sandbox using E2B's connect method
-        sandbox = await Sandbox.connect(sandboxId, { apiKey: process.env.E2B_API_KEY });
-        console.log(`[apply-ai-code-stream] Successfully reconnected to sandbox ${sandboxId}`);
-        
-        // Store the reconnected sandbox globally for this instance
-        global.activeSandbox = sandbox;
-        
-        // Update sandbox data if needed
-        if (!global.sandboxData) {
-          const host = (sandbox as any).getHost(5173);
-          global.sandboxData = {
-            sandboxId,
-            url: `https://${host}`
-          };
-        }
-        
-        // Initialize existingFiles if not already
-        if (!global.existingFiles) {
-          global.existingFiles = new Set<string>();
-        }
-      } catch (reconnectError) {
-        console.error(`[apply-ai-code-stream] Failed to reconnect to sandbox ${sandboxId}:`, reconnectError);
-        
-        // If reconnection fails, we'll still try to return a meaningful response
-        return NextResponse.json({
-          success: false,
-          error: `Failed to reconnect to sandbox ${sandboxId}. The sandbox may have expired or been terminated.`,
-          results: {
-            filesCreated: [],
-            packagesInstalled: [],
-            commandsExecuted: [],
-            errors: [`Sandbox reconnection failed: ${(reconnectError as Error).message}`]
-          },
-          explanation: parsed.explanation,
-          structure: parsed.structure,
-          parsedFiles: parsed.files,
-          message: `Parsed ${parsed.files.length} files but couldn't apply them - sandbox reconnection failed.`
-        });
-      }
-    }
-    
-    // If no sandbox at all and no sandboxId provided, return an error
-    if (!sandbox && !sandboxId) {
-      console.log('[apply-ai-code-stream] No sandbox available and no sandboxId provided');
+      // Return parsed results even if sandbox connection failed
       return NextResponse.json({
         success: false,
-        error: 'No active sandbox found. Please create a sandbox first.',
+        error: connectionResult.error,
         results: {
           filesCreated: [],
           packagesInstalled: [],
           commandsExecuted: [],
-          errors: ['No sandbox available']
+          errors: [`Sandbox connection failed: ${connectionResult.error}`]
         },
         explanation: parsed.explanation,
         structure: parsed.structure,
         parsedFiles: parsed.files,
-        message: `Parsed ${parsed.files.length} files but no sandbox available to apply them.`
+        message: `Parsed ${parsed.files.length} files but couldn't apply them - sandbox connection failed.`
       });
     }
+    
+    const sandbox = connectionResult.sandbox;
     
     // Create a response stream for real-time updates
     const encoder = new TextEncoder();

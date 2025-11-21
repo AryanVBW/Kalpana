@@ -1,22 +1,31 @@
 import { NextResponse } from 'next/server';
+import { SandboxManager, createSandboxErrorResponse } from '@/lib/sandbox-manager';
 
 declare global {
   var activeSandbox: any;
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    if (!global.activeSandbox) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'No active sandbox' 
-      }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
+    const sandboxId = body.sandboxId;
+    
+    // Use SandboxManager to ensure we have a valid connection
+    const connectionResult = await SandboxManager.ensureSandboxConnection(sandboxId);
+    
+    if (!connectionResult.success) {
+      return NextResponse.json(
+        createSandboxErrorResponse(connectionResult),
+        { status: 400 }
+      );
     }
+    
+    const sandbox = connectionResult.sandbox;
     
     console.log('[restart-vite] Forcing Vite restart...');
     
     // Kill existing Vite process and restart
-    const result = await global.activeSandbox.runCode(`
+    const pythonCode = `
 import subprocess
 import os
 import signal
@@ -118,7 +127,29 @@ with open('/tmp/vite-process.pid', 'w') as f:
 # Wait for Vite to fully start
 time.sleep(5)
 print("Vite is ready")
-    `);
+    `;
+    
+    let result;
+    try {
+      result = await SandboxManager.executeWithTimeout(
+        sandbox,
+        pythonCode,
+        'viteRestart'
+      );
+    } catch (error) {
+      console.error('[restart-vite] Failed to restart Vite:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      
+      if (errorMessage.includes('timed out')) {
+        return NextResponse.json({
+          success: false,
+          error: 'Vite restart timed out. The sandbox may be unresponsive.',
+          code: 'RESTART_TIMEOUT'
+        }, { status: 408 });
+      }
+      
+      throw error;
+    }
     
     return NextResponse.json({
       success: true,

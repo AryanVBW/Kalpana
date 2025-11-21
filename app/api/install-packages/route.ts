@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Sandbox } from '@e2b/code-interpreter';
+import { SandboxManager, createSandboxErrorResponse } from '@/lib/sandbox-manager';
 
 declare global {
   var activeSandbox: any;
@@ -36,30 +37,18 @@ export async function POST(request: NextRequest) {
       console.log(`[install-packages] Cleaned:`, validPackages);
     }
     
-    // Try to get sandbox - either from global or reconnect
-    let sandbox = global.activeSandbox;
+    // Ensure sandbox connection using SandboxManager
+    const connectionResult = await SandboxManager.ensureSandboxConnection(sandboxId);
     
-    if (!sandbox && sandboxId) {
-      console.log(`[install-packages] Reconnecting to sandbox ${sandboxId}...`);
-      try {
-        sandbox = await Sandbox.connect(sandboxId, { apiKey: process.env.E2B_API_KEY });
-        global.activeSandbox = sandbox;
-        console.log(`[install-packages] Successfully reconnected to sandbox ${sandboxId}`);
-      } catch (error) {
-        console.error(`[install-packages] Failed to reconnect to sandbox:`, error);
-        return NextResponse.json({ 
-          success: false, 
-          error: `Failed to reconnect to sandbox: ${(error as Error).message}` 
-        }, { status: 500 });
-      }
-    }
-    
-    if (!sandbox) {
+    if (!connectionResult.success) {
+      console.error(`[install-packages] Failed to establish sandbox connection:`, connectionResult.error);
       return NextResponse.json({ 
         success: false, 
-        error: 'No active sandbox available' 
-      }, { status: 400 });
+        error: connectionResult.error 
+      }, { status: 500 });
     }
+    
+    const sandbox = connectionResult.sandbox;
     
     console.log('[install-packages] Installing packages:', packages);
     

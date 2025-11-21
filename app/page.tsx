@@ -223,7 +223,7 @@ function AISandboxPageContent() {
       }
       captureUrlScreenshot(screenshotUrl);
     }
-  }, [showHomeScreen, homeUrlInput]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showHomeScreen, homeUrlInput, urlScreenshot, isCapturingScreenshot]); // Fixed: Added missing dependencies to prevent infinite loop
 
 
   useEffect(() => {
